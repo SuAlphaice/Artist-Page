@@ -24,6 +24,11 @@ function paragraphs(value) {
   return value ? value.split(/\r?\n\s*\r?\n/).map(line => '<p>' + escapeHtml(line) + '</p>').join('') : '';
 }
 
+function instagramPost(value) {
+  const match = value.trim().match(/^https:\/\/(?:www\.)?instagram\.com\/(p|reel|tv)\/([\w-]+)\/?(?:\?[^#\s]*)?$/);
+  return match ? 'https://www.instagram.com/' + match[1] + '/' + match[2] + '/' : '';
+}
+
 async function media(folder, formats) {
   const entries = await readdir(fromRoot(folder + '/'), { withFileTypes: true });
   const names = entries.filter(entry => entry.isFile() && formats.includes(extname(entry.name).toLowerCase()))
@@ -41,29 +46,36 @@ const tracks = await media('audio', ['.mp3', '.wav', '.ogg', '.m4a', '.flac']);
 const visuals = await media('images', ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif', '.mp4', '.webm']);
 const instagram = 'https://www.instagram.com/na_tetchi/';
 const postLinks = (await readText('text/instagram.txt')).split(/\r?\n/)
-  .map(line => line.trim().match(/^https:\/\/(?:www\.)?instagram\.com\/(p|reel|tv)\/([\w-]+)\/?(?:\?[^#\s]*)?$/))
-  .filter(Boolean).map(match => 'https://www.instagram.com/' + match[1] + '/' + match[2] + '/');
+  .map(instagramPost).filter(Boolean);
 
 const release = paragraphs(await readText('text/release.txt'));
 const audioCards = tracks.map(({ source, label }) =>
   '<figure><figcaption>' + label + '</figcaption><audio controls preload="none" aria-label="' + label + '" src="' + source + '"></audio></figure>');
-const visualCards = visuals.map(({ source, label, name }) => {
-  const element = /\.(mp4|webm)$/i.test(name)
-    ? '<video controls playsinline preload="none" aria-label="' + label + '" src="' + source + '"></video>'
-    : '<img loading="lazy" src="' + source + '" alt="' + label + '">';
-  return '<figure>' + element + '<figcaption>' + label + '</figcaption></figure>';
-});
-for (const link of new Set(postLinks)) {
-  visualCards.push('<figure><iframe loading="lazy" src="' + link + 'embed/" title="Su on Instagram" allowfullscreen></iframe>'
-    + '<figcaption><a href="' + link + '">Open on Instagram ↗</a></figcaption></figure>');
-}
+const visualCards = await Promise.all(visuals.map(async ({ source, label, name }) => {
+  if (/\.(mp4|webm)$/i.test(name)) {
+    return '<figure><video controls playsinline preload="none" aria-label="' + label + '" src="' + source + '"></video>'
+      + '<figcaption>' + label + '</figcaption></figure>';
+  }
+  const link = instagramPost(await readText('text/' + encodeURIComponent(parse(name).name) + '.url'));
+  if (!link) {
+    return '<figure><img loading="lazy" src="' + source + '" alt="' + label + '"><figcaption>' + label + '</figcaption></figure>';
+  }
+  return '<a class="visual-link" href="' + link + '" aria-label="Watch ' + label + ' on Instagram">'
+    + '<span class="visual-frame"><img loading="lazy" src="' + source + '" alt="">'
+    + '<span class="play" aria-hidden="true">▶</span></span><span class="visual-title">' + label + '</span></a>';
+}));
+const embeds = [...new Set(postLinks)].map(link =>
+  '<figure><iframe loading="lazy" src="' + link + 'embed/" title="Su on Instagram" allowfullscreen></iframe>'
+  + '<figcaption><a href="' + link + '">Open on Instagram ↗</a></figcaption></figure>');
 
 const grid = cards => cards.length ? '<div class="grid">' + cards.join('') + '</div>' : '';
+const featuredVideos = embeds.length ? '<details class="featured-videos"><summary>Watch featured videos here</summary>'
+  + grid(embeds) + '</details>' : '';
 const about = await readText('text/about.txt');
 const template = await readFile(fromRoot('index.html'), 'utf8');
 const html = template
   .replace('<!-- MUSIC -->', () => release + grid(audioCards) || '<p>Follow Su for new releases.</p><a class="button" href="' + instagram + '">Follow on Instagram ↗</a>')
-  .replace('<!-- VISUALS -->', () => grid(visualCards) || '<a class="button" href="' + instagram + '">See Su on Instagram ↗</a>')
+  .replace('<!-- VISUALS -->', () => grid(visualCards) + featuredVideos || '<a class="button" href="' + instagram + '">See Su on Instagram ↗</a>')
   .replace('<!-- ABOUT -->', () => paragraphs(about));
 
 await mkdir(output, { recursive: true });

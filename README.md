@@ -9,3 +9,5 @@ Su's artist site. Run `node build.mjs` with Node.js 22, then open `dist/index.ht
 - Edit `text/about.txt` for the bio and add `text/release.txt` for a release announcement. Add one public Instagram post or reel URL per line in `text/instagram.txt`. Instagram controls whether each post can be embedded.
 
 Use numeric filename prefixes such as `01-` and `02-` to order media. Push your changes to `main` to rebuild and publish the site. The repository's Pages source should be GitHub Actions.
+
+To link a photo to its Instagram video, add a matching `.url` file in `text/` with the public post or reel URL on its own line.
